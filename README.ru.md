@@ -1,11 +1,11 @@
-# CPU Scheduler (`Планировщик`) для Steam Deck
+# CPU Scheduler для Steam Deck
 
 [English](README.md) · Русский
 
-**CPU Scheduler** (`Планировщик`) — плагин для [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) в игровом режиме SteamOS, который переключает планировщик процессора ядра Linux между **EEVDF** и **LAVD** (`sched_ext` / `scx_lavd`) глобально для всей системы (с сохранением после перезагрузки) и индивидуально для каждой игры, а также добавляет три профиля тонкой настройки **LAVD**.
+**CPU Scheduler** — плагин для [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) в игровом режиме SteamOS, который переключает планировщик процессора ядра Linux между **EEVDF** и **LAVD** (`sched_ext` / `scx_lavd`) глобально для всей системы (с сохранением после перезагрузки) и индивидуально для каждой игры, а также добавляет три профиля тонкой настройки **LAVD**.
 
 <p align="center">
-  <img src="docs/images/qam-panel.png" width="320" alt="Плагин Планировщик в меню быстрого доступа Steam Deck" />
+  <img src="docs/images/qam-panel.png" width="320" alt="CPU Scheduler в меню быстрого доступа Steam Deck" />
 </p>
 
 ## Возможности
@@ -24,7 +24,7 @@
 ## Установка на Steam Deck
 
 1. Убедитесь, что установлен [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) (`v3.x+`) на SteamOS `3.6+` / `3.9+` (с поддержкой `sched_ext` и `scx_lavd`).
-2. Скачайте `decky-cpu-scheduler-5.1.0.zip` со страницы [GitHub Releases](https://github.com/wyaredaze/decky-cpu-scheduler/releases).
+2. Скачайте `decky-cpu-scheduler-5.1.1.zip` со страницы [GitHub Releases](https://github.com/wyaredaze/decky-cpu-scheduler/releases).
 3. В игровом режиме откройте **`…` → Decky → Настройки (шестерёнка) → Разработчик → Установить плагин из ZIP-файла** и выберите скачанный архив *(если раздел «Разработчик» скрыт, включите режим разработчика в общих настройках Decky)*.
 4. Подтвердите запрос прав `root` — бэкенд плагина использует штатный флаг Decky `"flags": ["root"]` для управления `SteamOSManager1` и `/etc/systemd/system/scx.service.d/`.
 

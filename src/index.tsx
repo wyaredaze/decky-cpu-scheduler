@@ -419,7 +419,7 @@ function Panel() {
 export default definePlugin(() => {
   const listener = addEventListener<[Mode, Profile, string | null]>("scheduler_changed", (mode, profile, name) => {
     toaster.toast({
-      title: `Планировщик: ${describe(mode, profile)}`,
+      title: `CPU Scheduler: ${describe(mode, profile)}`,
       body: name ? `Профиль игры «${name}»` : "Настройки по умолчанию",
       icon: <FaMicrochip />,
       duration: 3000,
@@ -428,7 +428,7 @@ export default definePlugin(() => {
 
   return {
     name: "CPU Scheduler",
-    titleView: <div className={staticClasses.Title}>Планировщик</div>,
+    titleView: <div className={staticClasses.Title}>CPU Scheduler</div>,
     content: <Panel />,
     icon: <FaMicrochip />,
     onDismount() {
