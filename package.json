@@ -1,0 +1,23 @@
+{
+  "name": "decky-cpu-scheduler",
+  "version": "4.2.0",
+  "description": "Switch SteamOS CPU scheduler (EEVDF / LAVD) globally and per game",
+  "type": "module",
+  "scripts": {
+    "build": "rollup -c"
+  },
+  "license": "BSD-3-Clause",
+  "dependencies": {
+    "@decky/api": "^1.2.0",
+    "@decky/ui": "^5.0.4",
+    "react-icons": "^5.7.0",
+    "tslib": "^2.9.1"
+  },
+  "devDependencies": {
+    "@decky/rollup": "^1.0.2",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "rollup": "^4.70.2",
+    "typescript": "^5.9.3"
+  }
+}

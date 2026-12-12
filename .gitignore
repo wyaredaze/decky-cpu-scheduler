@@ -1,0 +1,5 @@
+node_modules/
+dist/
+*.zip
+pkg/
+.DS_Store
