@@ -54,13 +54,13 @@ const GRADIENT: Record<Mode, string> = {
   lavd: "linear-gradient(135deg, #7c3aed, #db2777)",
 };
 const MODE_INFO: Record<Mode, { label: string; sub: string; text: string }> = {
-  none: { label: "EEVDF", sub: "стандарт", text: "Обычный планировщик ядра Linux. Максимальная совместимость." },
-  lavd: { label: "LAVD", sub: "игровой", text: "Игровой планировщик Valve: держит отзывчивость при нагрузке." },
+  none: { label: "EEVDF", sub: "стандарт ядра", text: "Стандарт ядра Linux — максимальная совместимость." },
+  lavd: { label: "LAVD", sub: "игровой Valve", text: "Игровой планировщик Valve." },
 };
 const PROFILE_INFO: Record<Profile, { label: string; sub: string; text: string }> = {
-  valve: { label: "Valve", sub: "баланс", text: "Настройки Valve. Сбалансированно, бережёт батарею." },
-  smooth: { label: "Плавный", sub: "без лагов", text: "Короткие кванты: звук и рендер реже ждут очереди." },
-  performance: { label: "Максимум", sub: "все ядра", text: "Как «Плавный» + все ядра всегда активны. Больше расход." },
+  valve: { label: "Valve", sub: "баланс", text: "Авто-управление ядрами и экономия батареи." },
+  smooth: { label: "Плавный", sub: "без лагов", text: "Короткие кванты без буста — против лагов звука." },
+  performance: { label: "Максимум", sub: "все ядра", text: "Короткие кванты + все ядра активны (выше расход)." },
 };
 const MODES = Object.keys(MODE_INFO) as Mode[];
 const PROFILES = Object.keys(PROFILE_INFO) as Profile[];
@@ -84,53 +84,33 @@ function runningGame(s: State): { appid: number; name: string } | null {
 // ---------------------------------------------------------------- ui pieces
 const ellipsis: CSSProperties = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 
-const Note = ({ children, color = MUTED }: { children: ReactNode; color?: string }) => (
-  <div style={{ fontSize: 12, lineHeight: 1.4, color, padding: "6px 2px 0" }}>{children}</div>
-);
-
-const Caption = ({ children }: { children: ReactNode }) => (
-  <div style={{ fontSize: 11, letterSpacing: 1, textTransform: "uppercase", color: MUTED, padding: "2px 2px 6px" }}>
-    {children}
-  </div>
-);
-
-/**
- * Touch-safe button. When a tap lands on a button that is partly off-screen,
- * Steam focuses it and scrolls it into view during the tap, so the browser
- * drops the click and the first tap "only scrolls". We treat a short touch
- * that did not move as a press ourselves (on pointerup, which is delivered to
- * the element the finger went down on even if it moved), and ignore the click
- * that may follow. Gamepad A / mouse still go through onClick.
- */
 function TapButton(props: { onPress: () => void; style: CSSProperties; children: ReactNode }) {
   const down = useRef<{ x: number; y: number; t: number } | null>(null);
   const handledAt = useRef(0);
   return (
     <DialogButton
-      style={{ ...props.style, padding: 0 }}
+      style={props.style}
+      onPointerDown={(e: any) => {
+        down.current = { x: e.clientX ?? 0, y: e.clientY ?? 0, t: Date.now() };
+      }}
+      onPointerUp={(e: any) => {
+        const d = down.current;
+        down.current = null;
+        if (!d) return;
+        const moved = Math.hypot((e.clientX ?? 0) - d.x, (e.clientY ?? 0) - d.y);
+        if (moved < 14 && Date.now() - d.t < 800) {
+          handledAt.current = Date.now();
+          props.onPress();
+        }
+      }}
+      onPointerCancel={() => {
+        down.current = null;
+      }}
       onClick={() => {
         if (Date.now() - handledAt.current > 700) props.onPress();
       }}
     >
-      <div
-        style={{ padding: (props.style.padding as string) ?? "7px 4px", width: "100%", height: "100%", boxSizing: "border-box" }}
-        onPointerDown={(e) => {
-          down.current = e.pointerType === "touch" ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
-        }}
-        onPointerUp={(e) => {
-          const d = down.current;
-          down.current = null;
-          if (!d || e.pointerType !== "touch") return;
-          const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
-          if (moved < 14 && Date.now() - d.t < 800) {
-            handledAt.current = Date.now();
-            props.onPress();
-          }
-        }}
-        onPointerCancel={() => (down.current = null)}
-      >
-        {props.children}
-      </div>
+      {props.children}
     </DialogButton>
   );
 }
@@ -141,8 +121,9 @@ function Segmented<T extends string>(props: {
   tint: (v: T) => string;
   onChange: (v: T) => void;
 }) {
+  const compact = props.options.length > 2;
   return (
-    <Focusable flow-children="horizontal" style={{ display: "flex", gap: 6, width: "100%" }}>
+    <Focusable flow-children="horizontal" style={{ display: "flex", gap: 5, width: "100%" }}>
       {props.options.map((o) => {
         const sel = o.value === props.value;
         return (
@@ -152,16 +133,16 @@ function Segmented<T extends string>(props: {
             style={{
               flex: 1,
               minWidth: 0,
-              padding: "7px 4px",
+              padding: compact ? "5px 2px" : "5px 4px",
               borderRadius: 8,
-              lineHeight: 1.2,
+              lineHeight: 1.15,
               background: sel ? props.tint(o.value) : undefined,
               color: sel ? "#fff" : undefined,
-              boxShadow: sel ? "0 2px 10px rgba(0,0,0,0.35)" : undefined,
+              boxShadow: sel ? "0 2px 8px rgba(0,0,0,0.3)" : undefined,
             }}
           >
-            <div style={{ ...ellipsis, fontSize: 14, fontWeight: sel ? 800 : 500 }}>{o.label}</div>
-            <div style={{ ...ellipsis, fontSize: 10, opacity: sel ? 0.9 : 0.55 }}>{o.sub}</div>
+            <div style={{ ...ellipsis, fontSize: compact ? 12.5 : 13.5, fontWeight: sel ? 700 : 500 }}>{o.label}</div>
+            <div style={{ ...ellipsis, fontSize: 9.5, opacity: sel ? 0.9 : 0.6, marginTop: 1 }}>{o.sub}</div>
           </TapButton>
         );
       })}
@@ -177,29 +158,49 @@ function Status({ s }: { s: State }) {
       (s.effective === "lavd" && s.active_profile !== null && s.active_profile !== s.effective_profile));
   const shownMode: Mode = restarting ? s.effective : s.active === "other" ? s.effective : s.active;
   const shownProfile = restarting ? s.effective_profile : s.active_profile ?? s.effective_profile;
-  const from =
-    s.source_appid != null
-      ? `профиль игры «${s.games[String(s.source_appid)]?.name ?? s.source_appid}»`
-      : "настройки по умолчанию";
+  const badge = restarting ? "запуск…" : s.source_appid != null ? "игра" : "система";
+  const sub = restarting
+    ? s.effective === "lavd"
+      ? "Запуск ~10 с (пока работает EEVDF)"
+      : "Переключение (~2 с)…"
+    : s.source_appid != null
+      ? `Вне игры: ${describe(s.global, s.lavd_profile)}`
+      : "По умолчанию · сохраняется после ребута";
+
   return (
     <div
       style={{
         width: "100%",
         boxSizing: "border-box",
-        borderRadius: 12,
-        padding: "10px 14px",
+        borderRadius: 10,
+        padding: "7px 11px",
         background: GRADIENT[shownMode],
         color: "#fff",
-        opacity: restarting ? 0.85 : 1,
+        opacity: restarting ? 0.88 : 1,
       }}
     >
-      <div style={{ fontSize: 11, opacity: 0.85 }}>{restarting ? "Переключение…" : "Сейчас работает"}</div>
-      <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.25 }}>{describe(shownMode, shownProfile)}</div>
-      <div style={{ fontSize: 12, lineHeight: 1.35, opacity: 0.9 }}>
-        {restarting ? (s.effective === "lavd" ? "LAVD запускается ~10 с, пока работает EEVDF" : "займёт пару секунд") : from}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <span style={{ ...ellipsis, fontSize: 18, fontWeight: 800, lineHeight: 1.2 }}>
+          {describe(shownMode, shownProfile)}
+        </span>
+        <span
+          style={{
+            flexShrink: 0,
+            fontSize: 9.5,
+            fontWeight: 700,
+            letterSpacing: 0.6,
+            textTransform: "uppercase",
+            background: "rgba(0,0,0,0.28)",
+            padding: "2px 7px",
+            borderRadius: 999,
+          }}
+        >
+          {badge}
+        </span>
       </div>
+      <div style={{ ...ellipsis, fontSize: 11, lineHeight: 1.3, opacity: 0.92, marginTop: 2 }}>{sub}</div>
       {s.error && (
-        <div style={{ marginTop: 6, fontSize: 11, background: "rgba(0,0,0,0.3)", borderRadius: 6, padding: "3px 8px" }}>
+        <div style={{ marginTop: 4, fontSize: 10.5, background: "rgba(0,0,0,0.3)", borderRadius: 5, padding: "2px 6px" }}>
           ⚠ {s.error}
         </div>
       )}
@@ -245,7 +246,7 @@ function Panel() {
     return (
       <PanelSection>
         <PanelSectionRow>
-          <Note>Загрузка…</Note>
+          <div style={{ fontSize: 12, color: MUTED }}>Загрузка…</div>
         </PanelSectionRow>
       </PanelSection>
     );
@@ -270,8 +271,6 @@ function Panel() {
     }
   };
 
-  // Off keeps the game's saved choice, on brings it back
-  // (first time: starts from the current defaults).
   const togglePerGame = (on: boolean) => {
     if (!game) return;
     const key = String(game.appid);
@@ -287,61 +286,76 @@ function Panel() {
     );
   };
 
-  return (
-    <>
-      <PanelSection>
-        <PanelSectionRow>
-          <Status s={s} />
-        </PanelSectionRow>
-        {game && (
-          <PanelSectionRow>
-            <ToggleField
-              label="Профиль для игры"
-              description={game.name}
-              checked={perGame}
-              onChange={togglePerGame}
-            />
-          </PanelSectionRow>
-        )}
-      </PanelSection>
+  const summary = mode === "lavd" ? PROFILE_INFO[profile].text : MODE_INFO.none.text;
 
-      <PanelSection title={perGame ? "Настройки игры" : "Настройки по умолчанию"}>
+  return (
+    <PanelSection>
+      <PanelSectionRow>
+        <Status s={s} />
+      </PanelSectionRow>
+
+      {game && (
         <PanelSectionRow>
-          <Caption>Планировщик</Caption>
+          <ToggleField label="Профиль игры" description={game.name} checked={perGame} onChange={togglePerGame} />
+        </PanelSectionRow>
+      )}
+
+      <PanelSectionRow>
+        <Focusable style={{ width: "100%" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              padding: "2px 2px 4px",
+            }}
+          >
+            <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.8, textTransform: "uppercase", color: MUTED }}>
+              Планировщик
+            </span>
+            <span style={{ fontSize: 10.5, fontWeight: 700, color: perGame ? GAME : MUTED }}>
+              {perGame ? "● для игры" : "по умолчанию"}
+            </span>
+          </div>
+
           <Segmented<Mode>
             value={mode}
             options={MODES.map((m) => ({ value: m, label: MODE_INFO[m].label, sub: MODE_INFO[m].sub }))}
             tint={(m) => TINT[m]}
             onChange={(m) => save(m, profile)}
           />
-          <Note>{MODE_INFO[mode].text}</Note>
-        </PanelSectionRow>
 
-        {mode === "lavd" && (
-          <PanelSectionRow>
-            <Caption>Профиль LAVD</Caption>
-            <Segmented<Profile>
-              value={profile}
-              options={PROFILES.map((p) => ({ value: p, label: PROFILE_INFO[p].label, sub: PROFILE_INFO[p].sub }))}
-              tint={() => TINT.lavd}
-              onChange={(p) => save(mode, p)}
-            />
-            <Note>{PROFILE_INFO[profile].text}</Note>
-            <Note>Смена профиля перезапускает LAVD (~10 с на EEVDF).</Note>
-          </PanelSectionRow>
-        )}
+          {mode === "lavd" && (
+            <>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "7px 2px 4px",
+                }}
+              >
+                <span
+                  style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.8, textTransform: "uppercase", color: MUTED }}
+                >
+                  Профиль LAVD
+                </span>
+                <span style={{ fontSize: 10, color: MUTED }}>смена ~10 с</span>
+              </div>
 
-        <PanelSectionRow>
-          <Note color={perGame ? GAME : MUTED}>
-            {perGame
-              ? `Только для этой игры. После выхода: ${describe(s.global, s.lavd_profile)}.`
-              : game
-                ? "Для всех игр без своего профиля."
-                : "Для всех игр без своего профиля. Сохраняется после перезагрузки."}
-          </Note>
-        </PanelSectionRow>
-      </PanelSection>
-    </>
+              <Segmented<Profile>
+                value={profile}
+                options={PROFILES.map((p) => ({ value: p, label: PROFILE_INFO[p].label, sub: PROFILE_INFO[p].sub }))}
+                tint={() => TINT.lavd}
+                onChange={(p) => save(mode, p)}
+              />
+            </>
+          )}
+
+          <div style={{ fontSize: 11, lineHeight: 1.3, color: MUTED, padding: "6px 2px 0" }}>{summary}</div>
+        </Focusable>
+      </PanelSectionRow>
+    </PanelSection>
   );
 }
 
