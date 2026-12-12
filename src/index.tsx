@@ -94,6 +94,47 @@ const Caption = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
+/**
+ * Touch-safe button. When a tap lands on a button that is partly off-screen,
+ * Steam focuses it and scrolls it into view during the tap, so the browser
+ * drops the click and the first tap "only scrolls". We treat a short touch
+ * that did not move as a press ourselves (on pointerup, which is delivered to
+ * the element the finger went down on even if it moved), and ignore the click
+ * that may follow. Gamepad A / mouse still go through onClick.
+ */
+function TapButton(props: { onPress: () => void; style: CSSProperties; children: ReactNode }) {
+  const down = useRef<{ x: number; y: number; t: number } | null>(null);
+  const handledAt = useRef(0);
+  return (
+    <DialogButton
+      style={{ ...props.style, padding: 0 }}
+      onClick={() => {
+        if (Date.now() - handledAt.current > 700) props.onPress();
+      }}
+    >
+      <div
+        style={{ padding: (props.style.padding as string) ?? "7px 4px", width: "100%", height: "100%", boxSizing: "border-box" }}
+        onPointerDown={(e) => {
+          down.current = e.pointerType === "touch" ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
+        }}
+        onPointerUp={(e) => {
+          const d = down.current;
+          down.current = null;
+          if (!d || e.pointerType !== "touch") return;
+          const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
+          if (moved < 14 && Date.now() - d.t < 800) {
+            handledAt.current = Date.now();
+            props.onPress();
+          }
+        }}
+        onPointerCancel={() => (down.current = null)}
+      >
+        {props.children}
+      </div>
+    </DialogButton>
+  );
+}
+
 function Segmented<T extends string>(props: {
   value: T;
   options: { value: T; label: string; sub: string }[];
@@ -105,9 +146,9 @@ function Segmented<T extends string>(props: {
       {props.options.map((o) => {
         const sel = o.value === props.value;
         return (
-          <DialogButton
+          <TapButton
             key={o.value}
-            onClick={() => !sel && props.onChange(o.value)}
+            onPress={() => !sel && props.onChange(o.value)}
             style={{
               flex: 1,
               minWidth: 0,
@@ -121,7 +162,7 @@ function Segmented<T extends string>(props: {
           >
             <div style={{ ...ellipsis, fontSize: 14, fontWeight: sel ? 800 : 500 }}>{o.label}</div>
             <div style={{ ...ellipsis, fontSize: 10, opacity: sel ? 0.9 : 0.55 }}>{o.sub}</div>
-          </DialogButton>
+          </TapButton>
         );
       })}
     </Focusable>
