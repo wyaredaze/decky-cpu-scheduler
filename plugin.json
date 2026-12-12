@@ -4,7 +4,7 @@
   "flags": ["root"],
   "api_version": 1,
   "publish": {
-    "tags": ["cpu", "scheduler", "lavd", "eevdf", "performance"],
+    "tags": ["cpu", "scheduler", "lavd", "eevdf", "performance", "root"],
     "description": "Switch the SteamOS CPU scheduler (EEVDF / LAVD) globally and per game.",
     "image": ""
   }

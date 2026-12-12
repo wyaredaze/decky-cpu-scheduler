@@ -1,6 +1,6 @@
 {
   "name": "decky-cpu-scheduler",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "description": "Switch SteamOS CPU scheduler (EEVDF / LAVD) globally and per game",
   "type": "module",
   "scripts": {

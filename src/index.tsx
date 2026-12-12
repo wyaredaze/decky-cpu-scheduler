@@ -4,6 +4,7 @@ import {
   definePlugin,
   removeEventListener,
   toaster,
+  useQuickAccessVisible,
 } from "@decky/api";
 import {
   DialogButton,
@@ -42,7 +43,7 @@ interface State {
 
 const getState = callable<[], State>("get_state");
 const setSystem = callable<[Mode, Profile], State>("set_system");
-const setGame = callable<[number, string, string, string], State>("set_game");
+const setGame = callable<[number, string, Mode, Profile], State>("set_game");
 const setGameEnabled = callable<[number, string, boolean, Mode, Profile], State>("set_game_enabled");
 
 // ---------------------------------------------------------------- texts & colours
@@ -73,12 +74,18 @@ const resolve = (g: Game | undefined, s: State): [Mode, Profile] => [
 ];
 
 function runningGame(s: State): { appid: number; name: string } | null {
+  if (s.running.length === 0) return null;
   const main = (Router as any)?.MainRunningApp;
-  if (main?.appid) return { appid: Number(main.appid), name: main.display_name || `App ${main.appid}` };
-  const last = s.running[s.running.length - 1];
-  if (!last) return null;
-  const ov = (window as any).appStore?.GetAppOverviewByAppID?.(last);
-  return { appid: last, name: s.games[String(last)]?.name || ov?.display_name || `App ${last}` };
+  const mainId = main?.appid ? Number(main.appid) : 0;
+  const appid = mainId && s.running.includes(mainId) ? mainId : s.running[s.running.length - 1];
+  if (!appid) return null;
+  const ov = (window as any).appStore?.GetAppOverviewByAppID?.(appid);
+  const name =
+    (appid === mainId && main?.display_name) ||
+    ov?.display_name ||
+    s.games[String(appid)]?.name ||
+    `App ${appid}`;
+  return { appid, name };
 }
 
 // ---------------------------------------------------------------- ui pieces
@@ -86,11 +93,21 @@ const ellipsis: CSSProperties = { whiteSpace: "nowrap", overflow: "hidden", text
 
 function TapButton(props: { onPress: () => void; style: CSSProperties; children: ReactNode }) {
   const down = useRef<{ x: number; y: number; t: number } | null>(null);
-  const handledAt = useRef(0);
+  const suppressClick = useRef(false);
+  const clearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (clearTimer.current) clearTimeout(clearTimer.current);
+    },
+    [],
+  );
+
   return (
     <DialogButton
       style={props.style}
       onPointerDown={(e: any) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
         down.current = { x: e.clientX ?? 0, y: e.clientY ?? 0, t: Date.now() };
       }}
       onPointerUp={(e: any) => {
@@ -99,7 +116,11 @@ function TapButton(props: { onPress: () => void; style: CSSProperties; children:
         if (!d) return;
         const moved = Math.hypot((e.clientX ?? 0) - d.x, (e.clientY ?? 0) - d.y);
         if (moved < 14 && Date.now() - d.t < 800) {
-          handledAt.current = Date.now();
+          suppressClick.current = true;
+          if (clearTimer.current) clearTimeout(clearTimer.current);
+          clearTimer.current = setTimeout(() => {
+            suppressClick.current = false;
+          }, 300);
           props.onPress();
         }
       }}
@@ -107,7 +128,12 @@ function TapButton(props: { onPress: () => void; style: CSSProperties; children:
         down.current = null;
       }}
       onClick={() => {
-        if (Date.now() - handledAt.current > 700) props.onPress();
+        if (suppressClick.current) {
+          suppressClick.current = false;
+          if (clearTimer.current) clearTimeout(clearTimer.current);
+          return;
+        }
+        props.onPress();
       }}
     >
       {props.children}
@@ -155,33 +181,41 @@ function Status({ s }: { s: State }) {
     !s.error &&
     (s.switching ||
       s.active !== s.effective ||
-      (s.effective === "lavd" && s.active_profile !== null && s.active_profile !== s.effective_profile));
-  const shownMode: Mode = restarting ? s.effective : s.active === "other" ? s.effective : s.active;
-  const shownProfile = restarting ? s.effective_profile : s.active_profile ?? s.effective_profile;
+      (s.effective === "lavd" && s.active_profile !== s.effective_profile));
+  const bgMode: Mode = restarting ? s.effective : s.active === "lavd" ? "lavd" : "none";
+  const title = restarting
+    ? describe(s.effective, s.effective_profile)
+    : s.active === "other"
+      ? "sched_ext"
+      : s.active === "lavd"
+        ? s.active_profile
+          ? describe("lavd", s.active_profile)
+          : "LAVD · свой"
+        : "EEVDF";
   const badge = restarting ? "запуск…" : s.source_appid != null ? "игра" : "система";
   const sub = restarting
     ? s.effective === "lavd"
-      ? "Запуск ~10 с (пока работает EEVDF)"
-      : "Переключение (~2 с)…"
+      ? "Запуск ~10 с · пока работает EEVDF"
+      : "Переключение займёт пару секунд"
     : s.source_appid != null
       ? `Вне игры: ${describe(s.global, s.lavd_profile)}`
-      : "По умолчанию · сохраняется после ребута";
+      : "Сохраняется после перезагрузки";
 
   return (
     <div
       style={{
         width: "100%",
         boxSizing: "border-box",
-        borderRadius: 10,
-        padding: "7px 11px",
-        background: GRADIENT[shownMode],
+        borderRadius: 12,
+        padding: "11px 14px",
+        background: GRADIENT[bgMode],
         color: "#fff",
         opacity: restarting ? 0.88 : 1,
       }}
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <span style={{ ...ellipsis, fontSize: 18, fontWeight: 800, lineHeight: 1.2 }}>
-          {describe(shownMode, shownProfile)}
+        <span style={{ fontSize: 11, fontWeight: 500, opacity: 0.88 }}>
+          {restarting ? "Переключение…" : "Сейчас работает"}
         </span>
         <span
           style={{
@@ -198,9 +232,20 @@ function Status({ s }: { s: State }) {
           {badge}
         </span>
       </div>
-      <div style={{ ...ellipsis, fontSize: 11, lineHeight: 1.3, opacity: 0.92, marginTop: 2 }}>{sub}</div>
+      <div style={{ ...ellipsis, fontSize: 21, fontWeight: 800, lineHeight: 1.25, marginTop: 2 }}>{title}</div>
+      <div style={{ fontSize: 12, lineHeight: 1.35, opacity: 0.92, marginTop: 2, overflowWrap: "anywhere" }}>{sub}</div>
       {s.error && (
-        <div style={{ marginTop: 4, fontSize: 10.5, background: "rgba(0,0,0,0.3)", borderRadius: 5, padding: "2px 6px" }}>
+        <div
+          style={{
+            marginTop: 6,
+            fontSize: 11,
+            lineHeight: 1.3,
+            background: "rgba(0,0,0,0.3)",
+            borderRadius: 6,
+            padding: "3px 8px",
+            overflowWrap: "anywhere",
+          }}
+        >
           ⚠ {s.error}
         </div>
       )}
@@ -212,29 +257,34 @@ function Status({ s }: { s: State }) {
 function Panel() {
   const [s, setS] = useState<State | null>(null);
   const busy = useRef(0);
+  const seq = useRef(0);
+  const visible = useQuickAccessVisible();
 
   const refresh = useCallback(async () => {
     if (busy.current) return;
+    const id = seq.current;
     try {
       const st = await getState();
-      if (!busy.current) setS(st);
+      if (!busy.current && id === seq.current) setS(st);
     } catch (e) {
       console.error("[CPU Scheduler]", e);
     }
   }, []);
 
   useEffect(() => {
+    if (!visible) return;
     refresh();
     const t = setInterval(refresh, 1500);
     return () => clearInterval(t);
-  }, [refresh]);
+  }, [visible, refresh]);
 
   const act = async (optimistic: (p: State) => State, call: () => Promise<State>) => {
+    const id = ++seq.current;
     setS((p) => (p ? optimistic(p) : p));
     busy.current++;
     try {
       const st = await call();
-      if (busy.current === 1) setS(st);
+      if (id === seq.current) setS(st);
     } catch (e) {
       console.error("[CPU Scheduler]", e);
     } finally {
@@ -262,12 +312,13 @@ function Panel() {
       act(
         (st) => ({
           ...st,
+          error: "",
           games: { ...st.games, [String(game.appid)]: { name: game.name, mode: m, profile: p, enabled: true } },
         }),
         () => setGame(game.appid, game.name, m, p),
       );
     } else {
-      act((st) => ({ ...st, global: m, lavd_profile: p }), () => setSystem(m, p));
+      act((st) => ({ ...st, error: "", global: m, lavd_profile: p }), () => setSystem(m, p));
     }
   };
 
@@ -278,9 +329,9 @@ function Panel() {
       (st) => {
         const prev = st.games[key];
         const entry = prev
-          ? { ...prev, enabled: on }
+          ? { ...prev, name: game.name, enabled: on }
           : { name: game.name, mode: st.global, profile: st.lavd_profile, enabled: on };
-        return { ...st, games: { ...st.games, [key]: entry } };
+        return { ...st, error: "", games: { ...st.games, [key]: entry } };
       },
       () => setGameEnabled(game.appid, game.name, on, s.global, s.lavd_profile),
     );
@@ -296,12 +347,17 @@ function Panel() {
 
       {game && (
         <PanelSectionRow>
-          <ToggleField label="Профиль игры" description={game.name} checked={perGame} onChange={togglePerGame} />
+          <ToggleField
+            label="Профиль игры"
+            description={<div style={ellipsis}>{game.name}</div>}
+            checked={perGame}
+            onChange={togglePerGame}
+          />
         </PanelSectionRow>
       )}
 
       <PanelSectionRow>
-        <Focusable style={{ width: "100%" }}>
+        <Focusable flow-children="column" style={{ width: "100%" }}>
           <div
             style={{
               display: "flex",
