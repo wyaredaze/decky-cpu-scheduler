@@ -24,7 +24,7 @@
 ## Установка на Steam Deck
 
 1. Убедитесь, что установлен [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) (`v3.x+`) на SteamOS `3.6+` / `3.9+` (с поддержкой `sched_ext` и `scx_lavd`).
-2. Скачайте `decky-cpu-scheduler-5.1.1.zip` со страницы [GitHub Releases](https://github.com/wyaredaze/decky-cpu-scheduler/releases).
+2. Скачайте `decky-cpu-scheduler-5.1.3.zip` со страницы [GitHub Releases](https://github.com/wyaredaze/decky-cpu-scheduler/releases).
 3. В игровом режиме откройте **`…` → Decky → Настройки (шестерёнка) → Разработчик → Установить плагин из ZIP-файла** и выберите скачанный архив *(если раздел «Разработчик» скрыт, включите режим разработчика в общих настройках Decky)*.
 4. Подтвердите запрос прав `root` — бэкенд плагина использует штатный флаг Decky `"flags": ["root"]` для управления `SteamOSManager1` и `/etc/systemd/system/scx.service.d/`.
 

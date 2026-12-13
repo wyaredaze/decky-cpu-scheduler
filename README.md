@@ -24,7 +24,7 @@ English · [Русский](README.ru.md)
 ## Install on Steam Deck
 
 1. Make sure [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) (`v3.x+`) is installed on SteamOS `3.6+` / `3.9+` (kernel with `sched_ext` and `scx_lavd`).
-2. Download `decky-cpu-scheduler-5.1.1.zip` from [GitHub Releases](https://github.com/wyaredaze/decky-cpu-scheduler/releases).
+2. Download `decky-cpu-scheduler-5.1.3.zip` from [GitHub Releases](https://github.com/wyaredaze/decky-cpu-scheduler/releases).
 3. In Gaming Mode press **`…` → Decky → Settings (gear icon) → Developer → Install Plugin from ZIP** and select the downloaded archive *(enable Developer Mode in Decky settings if the tab is hidden)*.
 4. Confirm the root permission prompt — the backend runs as `root` via Decky's official `"flags": ["root"]` mechanism to manage `SteamOSManager1` and `/etc/systemd/system/scx.service.d/`.
 

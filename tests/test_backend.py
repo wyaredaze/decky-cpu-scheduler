@@ -194,6 +194,46 @@ class BackendTests(unittest.TestCase):
 
         asyncio.run(scenario())
 
+    def test_systemctl_always_runs_even_when_steamos_manager_returns_zero(self):
+        """Regression test: SteamOSManager1 returns rc=0 as a no-op when its
+        cached CpuScheduler property is out of sync with scx.service."""
+        calls = []
+        state = {"sched": "lavd", "lavd_args": ["--pinned-slice-us", "500", "--dd-max-wait-us", "0"]}
+
+        self.main.valve_flags = lambda: "--pinned-slice-us 500 --dd-max-wait-us 0"
+        self.main.actual_scheduler = lambda: state["sched"]
+        self.main.scan_procs = lambda: ({}, state["lavd_args"])
+
+        async def fake_run(*cmd, timeout=20):
+            calls.append(cmd)
+            if cmd[:3] == ("systemctl", "stop", "scx.service"):
+                state["sched"] = "none"
+                state["lavd_args"] = None
+            elif cmd[:2] == ("systemctl", "start") or cmd[:2] == ("systemctl", "restart"):
+                state["sched"] = "lavd"
+                state["lavd_args"] = self.main.expected_flags("valve")
+            # busctl returns rc=0 WITHOUT changing state (simulating desynced SteamOSManager1)
+            return 0, ""
+
+        self.main.run = fake_run
+
+        async def scenario():
+            p = self.main.Plugin()
+            # Stop LAVD -> EEVDF must call systemctl stop scx.service even though busctl returned 0
+            ok = await p._stop_lavd()
+            self.assertTrue(ok)
+            self.assertEqual(state["sched"], "none")
+            self.assertIn(("systemctl", "stop", "scx.service"), calls)
+
+            # Start LAVD must reset-failed + systemctl start + sync busctl
+            calls.clear()
+            await p._start_lavd("valve")
+            self.assertIn(("systemctl", "reset-failed", "scx.service"), calls)
+            self.assertIn(("systemctl", "start", "scx.service"), calls)
+            self.assertTrue(any(c[0] == "busctl" and c[-1] == "lavd" for c in calls))
+
+        asyncio.run(scenario())
+
 
 if __name__ == "__main__":
     unittest.main()

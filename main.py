@@ -330,23 +330,28 @@ class Plugin:
         return True
 
     # ---------- switching ----------
-    async def _set_scheduler(self, mode):
+    async def _sync_steamos_manager(self, mode):
+        """Best-effort sync of SteamOSManager1's cached CpuScheduler property.
+
+        Note: SteamOSManager1 treats set-property as a no-op (rc=0) whenever its
+        cached property already matches `mode`, even if scx.service is out of
+        sync (e.g. after a direct systemctl restart or StartLimitBurst hit).
+        Always pair this with explicit systemctl start/restart/stop on scx.service.
+        """
         rc, out = await run(
             "busctl", "--system", "set-property", BUS_NAME, BUS_PATH, BUS_IFACE,
-            "CpuScheduler", "s", mode, timeout=10,
+            "CpuScheduler", "s", mode, timeout=5,
         )
         if rc != 0:
-            log.warning(f"SteamOSManager set {mode} failed ({out}); using systemctl")
-            rc, out = await run("systemctl", "start" if mode == "lavd" else "stop", "scx.service")
-        return rc, out
+            log.debug(f"SteamOSManager1 sync {mode} returned rc={rc}: {out}")
 
-    async def _wait_for(self, mode, seconds=8.0):
+    async def _wait_stopped(self, seconds=8.0):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
-            if actual_scheduler() == mode:
+            if actual_scheduler() == "none" and scan_procs()[1] is None:
                 return True
             await asyncio.sleep(0.25)
-        return actual_scheduler() == mode
+        return actual_scheduler() == "none" and scan_procs()[1] is None
 
     async def _wait_lavd(self, profile, seconds=40.0):
         """Wait until scx_lavd with the profile's flags is attached.
@@ -374,13 +379,25 @@ class Plugin:
     async def _start_lavd(self, profile):
         want = expected_flags(profile)
         args = scan_procs()[1]
-        if args == want:
-            return  # already running or still loading with the right flags
-        if args is not None:
-            await run("systemctl", "restart", "scx.service")
-        else:
+        if args != want:
+            # Always reset-failed first so scx.service's StartLimitBurst=2/30s
+            # never blocks rapid user switches.
             await run("systemctl", "reset-failed", "scx.service")
-            await self._set_scheduler("lavd")
+            action = "restart" if args is not None else "start"
+            await run("systemctl", action, "scx.service")
+        await self._sync_steamos_manager("lavd")
+
+    async def _stop_lavd(self):
+        await self._sync_steamos_manager("none")
+        await run("systemctl", "stop", "scx.service")
+        await run("systemctl", "reset-failed", "scx.service")
+        if await self._wait_stopped(8.0):
+            return True
+        # Fallback in case an orphan scx_lavd was launched outside scx.service.
+        log.warning("scx_lavd still active after systemctl stop, terminating stray process")
+        await run("systemctl", "stop", "scx.service")
+        await run("pkill", "-TERM", "-x", "scx_lavd")
+        return await self._wait_stopped(7.0)
 
     async def _apply(self, mode, profile):
         """Apply (mode, profile). Returns (ok, applied_profile_or_None)."""
@@ -393,6 +410,7 @@ class Plugin:
                 log.warning(f"LAVD '{profile}' not up yet, retrying once")
                 await run("systemctl", "reset-failed", "scx.service")
                 await run("systemctl", "restart", "scx.service")
+                await self._sync_steamos_manager("lavd")
                 ok = await self._wait_lavd(profile)
             if ok:
                 return True, profile
@@ -409,8 +427,10 @@ class Plugin:
             return False, None
 
         if actual_scheduler() != "none" or scan_procs()[1] is not None:
-            await self._set_scheduler("none")
-        ok = await self._wait_for("none", 15.0)
+            ok = await self._stop_lavd()
+        else:
+            await self._sync_steamos_manager("none")
+            ok = True
         if not ok:
             self.last_error = "Не удалось включить EEVDF"
             return False, None

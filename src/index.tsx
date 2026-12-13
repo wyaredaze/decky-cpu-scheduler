@@ -75,17 +75,25 @@ const resolve = (g: Game | undefined, s: State): [Mode, Profile] => [
 
 function runningGame(s: State): { appid: number; name: string } | null {
   if (s.running.length === 0) return null;
-  const main = (Router as any)?.MainRunningApp;
+  const ui = (Router as any) ?? (window as any).SteamUIStore;
+  const win =
+    ui?.ActiveWindowInstance ??
+    ui?.GetFocusedWindowInstance?.() ??
+    ui?.WindowStore?.GamepadUIMainWindowInstance;
+  // Only expose per-game controls when QAM is opened inside the active game window (/apprunning),
+  // not when browsing Library / Home / Settings while a game launches or runs in the background.
+  const inGameWindow = win
+    ? !!(win.BIsOverlayPath?.() || win.IsGamepadUIOverlayWindow?.())
+    : typeof location !== "undefined" && location.pathname.startsWith("/routes/apprunning");
+  if (!inGameWindow) return null;
+
+  const main = ui?.MainRunningApp;
   const mainId = main?.appid ? Number(main.appid) : 0;
-  const appid = mainId && s.running.includes(mainId) ? mainId : s.running[s.running.length - 1];
-  if (!appid) return null;
-  const ov = (window as any).appStore?.GetAppOverviewByAppID?.(appid);
-  const name =
-    (appid === mainId && main?.display_name) ||
-    ov?.display_name ||
-    s.games[String(appid)]?.name ||
-    `App ${appid}`;
-  return { appid, name };
+  if (!mainId || !s.running.includes(mainId)) return null;
+
+  const ov = (window as any).appStore?.GetAppOverviewByAppID?.(mainId);
+  const name = main?.display_name || ov?.display_name || s.games[String(mainId)]?.name || `App ${mainId}`;
+  return { appid: mainId, name };
 }
 
 // ---------------------------------------------------------------- ui pieces
